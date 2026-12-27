@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wajeha Lead Finder</title>
+<style>
+:root{--g:#03392B;--acc:#0b6b50;--bg:#f4f2ec;--card:#fff;--ink:#1b1d1c;--line:#e0dccf;--mut:#696e6b;--soft:#e7f0ea;--warn:#fdf0d5}
+@media(prefers-color-scheme:dark){:root{--acc:#3fbf94;--bg:#111513;--card:#1a201d;--ink:#e8ece9;--line:#2e3733;--mut:#9aa5a0;--soft:#203229;--warn:#3a2f17}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--g);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+main{max-width:980px;margin:auto;padding:12px}
+.box,.lead{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.box{margin-bottom:10px}
+input,select,textarea,button{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;max-width:100%}
+textarea{width:100%;min-height:150px}
+button{cursor:pointer}
+button.p{background:var(--g);color:#fff;border-color:var(--g);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.row:first-child{margin-top:0}
+.grow{flex:1;min-width:150px}
+.mut{color:var(--mut);font-size:13px}
+.chip{border-radius:20px;padding:5px 12px;font-size:13px}
+.chip.on{background:var(--g);color:#fff;border-color:var(--g)}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;margin:10px 0}
+.lead{display:flex;flex-direction:column;gap:6px}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.name{font-weight:700;font-size:17px;overflow-wrap:anywhere}
+.tag{background:var(--soft);border-radius:20px;padding:2px 9px;font-size:12px;white-space:nowrap}
+.tag.hot{background:var(--warn);font-weight:600}
+.lead .row{margin-top:auto}
+.info{overflow-wrap:anywhere}
+a{color:var(--acc)}
+pre{white-space:pre-wrap;font:14px/1.6 system-ui,sans-serif;background:var(--soft);border-radius:10px;padding:10px;margin:6px 0 0}
+#toast{position:fixed;left:12px;right:12px;bottom:12px;max-width:460px;margin:auto;background:var(--g);color:#fff;border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+dialog{width:min(460px,94vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px}dialog label{display:block;margin-top:8px;font-size:13px}dialog input,dialog select,dialog textarea{width:100%}dialog textarea{min-height:80px}
+</style>
+</head>
+<body>
+<header><b>Wajeha Lead Finder</b><span id="count"></span></header>
+<main>
+<div class="box"><details id="team"><summary><b>Team database</b> <span class="mut" id="sync">Not connected. Saved in this browser only.</span></summary>
+  <div class="row"><input id="dbUrl" class="grow" placeholder="Supabase project URL"><input id="dbKey" class="grow" type="password" placeholder="Publishable (anon) key"></div>
+  <div class="row"><button class="p" id="login">Connect</button></div>
+  <p class="mut">Put your name under "Message and settings" so partners can see what you claimed.</p>
+</details></div>
+<div class="box">
+  <div class="row">
+    <select id="area">
+      <option value="30.0566,31.3301">Nasr City</option>
+      <option value="30.0911,31.3225">Heliopolis</option>
+      <option value="29.9602,31.2569">Maadi</option>
+      <option value="30.0385,31.2103">Dokki / Mohandessin</option>
+      <option value="30.0609,31.2197">Zamalek</option>
+      <option value="30.0074,31.4913">Fifth Settlement</option>
+      <option value="29.9737,30.9410">6th of October</option>
+    </select>
+    <button id="gps">Use my location</button>
+    <label>Radius (m) <input id="radius" type="number" value="1500" min="200" max="5000" style="width:90px"></label>
+    <button class="p" id="search">Find businesses</button>
+  </div>
+  <div class="row"><a id="gmaps" target="_blank" rel="noopener">Browse this area on Google Maps</a></div>
+  <div id="googleBox" hidden><!-- Google search is off for now: remove "hidden" to restore -->
+  <div class="row">
+    <b>Google Maps search</b>
+    <select id="gKind"><option value="gym">Gyms</option><option value="food">Restaurants &amp; cafés</option><option value="salon">Salons &amp; barbers</option><option value="clinic">Clinics</option><option value="shop">Shops</option><option value="other">Other businesses</option></select>
+    <button class="p" id="gSearch">Search Google Maps</button>
+    <span class="mut" id="gUse"></span>
+  </div>
+  <details><summary class="mut">Google API key</summary>
+    <div class="row"><input id="gKey" type="password" class="grow" placeholder="Paste your key here" autocomplete="off"></div>
+    <p class="mut">Saved only in this browser and left out of backups. Anyone with this file open on your computer can use it.</p>
+  </details>
+  </div>
+  <div id="status" class="mut"></div>
+  <details><summary class="mut">Search not working, or want to add a business yourself?</summary>
+    <div class="row"><a id="raw" target="_blank" rel="noopener">1. Open the raw search results</a><span>2. Save the page, then load it:</span><input type="file" id="load" accept=".json,.txt"></div>
+    <div class="row">
+      <input id="mName" placeholder="Business name">
+      <input id="mPhone" placeholder="Phone">
+      <input id="mEmail" placeholder="Email">
+      <select id="mKind"><option value="food">Restaurants &amp; cafés</option><option value="salon">Salons &amp; barbers</option><option value="clinic">Clinics</option><option value="gym">Gyms</option><option value="shop">Shops</option><option value="other">Other businesses</option></select>
+      <button id="add">Add</button>
+    </div>
+  </details>
+</div>
+<div class="box">
+  <details><summary><b>Message and settings</b></summary>
+    <p class="mut">{name} = business, {me} = your name. Each group has its own message.</p>
+    <div class="row"><select id="tplKind"><option value="food">Restaurants &amp; cafés</option><option value="salon">Salons &amp; barbers</option><option value="clinic">Clinics</option><option value="gym">Gyms</option><option value="shop">Shops</option><option value="other">Other businesses</option></select><button id="tplReset">Restore original</button></div>
+    <textarea id="tpl" dir="rtl" style="min-height:260px"></textarea>
+    <div class="row">
+      <label>Your name <input id="me"></label>
+      <label>Daily limit <input id="cap" type="number" style="width:80px"></label>
+      <button id="backup">Download backup</button>
+      <label class="mut">Restore <input type="file" id="restore" accept=".json"></label>
+    </div>
+  </details>
+</div>
+<div class="box">
+  <div class="row" id="tabs"></div>
+  <div class="row">
+    <input id="q" class="grow" type="search" placeholder="Search by name or type">
+    <select id="sort"><option value="score">Best match first</option><option value="near">Nearest first</option><option value="name">Name A–Z</option></select>
+  </div>
+  <div class="row">
+    <select id="fKind"><option value="">All business types</option><option value="food">Restaurants &amp; cafés</option><option value="salon">Salons &amp; barbers</option><option value="clinic">Clinics</option><option value="gym">Gyms</option><option value="shop">Shops</option><option value="other">Other businesses</option></select>
+    <select id="fWeb"><option value="">Any web presence</option><option value="none">No website listed</option><option value="has">Has Facebook / Instagram / TikTok</option><option value="social">Social page only</option><option value="site">Has a website</option></select>
+    <select id="fReach"><option value="">With or without contact</option><option value="any">Has phone or email</option><option value="mobile">Has mobile (WhatsApp)</option><option value="email">Has email</option></select>
+    <label><input type="checkbox" id="fChain"> Hide chains</label>
+    <select id="fArea"><option value="">All locations</option></select>
+    <select id="fOwner"><option value="">Anyone's</option><option value="mine">Mine</option><option value="free">Unclaimed</option></select>
+    <button id="reset">Reset filters</button>
+  </div>
+  <div class="row mut" id="summary"></div>
+  <div class="row"><button id="back" hidden>Back to saved list</button></div>
+</div>
+<div id="list"></div>
+<div class="row"><button id="more">Show more</button></div>
+<p class="mut">Business data © OpenStreetMap contributors (ODbL).</p>
+</main>
+<dialog id="editor"><h3>Edit business</h3><div id="fields"></div><div class="row"><button class="p" id="eSave">Save changes</button><button id="eCancel">Cancel</button></div></dialog>
+<div id="toast" hidden><span id="toastText"></span><button id="undo">I didn't send it</button></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Fill these two once, then share the file. Use the publishable (anon) key, never the secret one.
+const DB_URL="https://beuyhrleekylkjgjfrza.supabase.co";
+const DB_KEY="sb_publishable_IhZUMkdIq128Bg3FEZdSXA_Slg5UtTC";
+const $=id=>document.getElementById(id);
+const KINDS={other:"Other businesses",food:"Restaurants & cafés",salon:"Salons & barbers",clinic:"Clinics",gym:"Gyms",shop:"Shops"};
+const HEAD="السلام عليكم، معاك {me} من «واجهة».\n";
+const TAIL="\n\nنقدر نجهز لكم معاينة مجانية بشعاركم وبياناتكم خلال 48 ساعة من استلامها، ومش هتدفعوا حاجة إلا لو عجبتكم.\nأمثلة من شغلنا: https://eg.wajeha.net/eg\nلو مهتمين ردوا بـ «تمام» ونتكلم في التفاصيل، ولو مش حابين رسائل تانية ردوا بـ «لا».";
+const DEF={
+other:HEAD+"بنعمل للأنشطة التجارية صفحة باسم المكان، وحبينا نعرضها على {name}.\nفيها خدماتكم وصوركم وعنوانكم، والعميل يتواصل معاكم على واتساب من لينك أو QR."+TAIL,
+food:HEAD+"بنعمل للمطاعم والكافيهات منيو ديجيتال باسم المكان، وحبينا نعرضه على {name}.\nالزبون يفتح المنيو من لينك أو QR على الترابيزة، يشوف الأصناف والأسعار، يختار، والطلب يوصلكم على واتساب مكتوب ومرتب ومعاه الإجمالي. يعني بدل صور المنيو والأسئلة المتكررة في الرسائل."+TAIL,
+salon:HEAD+"بنعمل للصالونات ومحلات الحلاقة صفحة باسم المكان، وحبينا نعرضها على {name}.\nفيها خدماتكم وأسعاركم وصور من شغلكم، والعميل يبعت لكم على واتساب وهو عارف هو عايز إيه. وكمان ممكن نضيف حجز مواعيد، والعميل يختار الموظف اللي يحب يحجز معاه."+TAIL,
+clinic:HEAD+"بنعمل للعيادات صفحة تعريفية باسم العيادة، وحبينا نعرضها على {name}.\nفيها التخصصات والخدمات ومواعيد العمل والعنوان، والمريض يتواصل معاكم على واتساب من لينك أو QR بدل ما يسأل عن كل معلومة. وممكن كمان نضيف حجز مواعيد."+TAIL,
+gym:HEAD+"بنعمل للجيمات ومراكز اللياقة صفحة باسم المكان، وحبينا نعرضها على {name}.\nفيها الاشتراكات والأسعار ومواعيد الكلاسات وصور المكان، واللي عايز يشترك يبعت لكم على واتساب من لينك أو QR تحطوه في صفحاتكم."+TAIL,
+shop:HEAD+"بنعمل للمحلات صفحة باسم المحل، وحبينا نعرضها على {name}.\nفيها منتجاتكم وأسعاركم بالصور، والزبون يختار ويبعت الطلب على واتساب مكتوب ومعاه الإجمالي، بدل الأسعار المتفرقة والأسئلة في الخاص."+TAIL
+};
+const kindOf=(type,old)=>/restaurant|cafe|fast_food|ice_cream|bakery|pastry|confectionery/.test(type)?"food":
+  /hairdresser|beauty/.test(type)?"salon":/dentist|clinic|doctors/.test(type)?"clinic":/fitness/.test(type)?"gym":
+  old==="food"?"food":old==="book"?"salon":KINDS[old]?old:"other";
+let S={leads:{},tpls:{},me:"",cap:15,sent:{}};
+try{Object.assign(S,JSON.parse(localStorage.getItem("wjh")||"{}"))}catch(e){}
+const stored=()=>JSON.stringify({...S,leads:Object.fromEntries(Object.values(S.leads)
+  .filter(l=>!l.preview).filter(l=>!l.g||l.status!=="new"||l.added||l.email)
+  .map(l=>[l.id,l.g?{id:l.id,g:true,kind:l.kind,status:l.status,added:l.added||"",email:l.email||""}:l]))});
+function save(){try{localStorage.setItem("wjh",stored())}catch(e){$("status").textContent="This browser is not saving data. Download a backup before closing."}}
+const today=()=>new Date().toLocaleDateString("en-CA");
+const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function mobile(raw){
+  for(const part of String(raw||"").split(/[;,\/]/)){
+    let d=part.replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g,"");
+    if(d.startsWith("00"))d=d.slice(2);
+    if(d.startsWith("0"))d="20"+d.slice(1);
+    else if(/^1[0125]\d{8}$/.test(d))d="20"+d;
+    if(/^201[0125]\d{8}$/.test(d))return d;
+  }
+  return "";
+}
+function score(l){
+  let s=0;
+  if(!l.website)s+=50; else if(/facebook|instagram|linktr/i.test(l.website))s+=35;
+  s+={food:20,salon:14,clinic:12,gym:12,shop:8,other:6}[l.kind]||8;
+  if(mobile(l.phone))s+=25; else if(l.email)s+=10;
+  return s;
+}
+function distance(la,lo){
+  if(la==null)return null;
+  const [a,b]=$("area").value.split(",").map(Number), r=Math.PI/180;
+  return Math.round(6371000*Math.hypot((la-a)*r,(lo-b)*r*Math.cos(a*r)));
+}
+const web=l=>!l.website?"none":l.website===l.fb?"social":/facebook|instagram|linktr|tiktok|wa\.me/i.test(l.website)?"social":"site";
+// Folds Arabic spelling variants so a search for "قهوه" also finds "قهوة"
+const fold=v=>String(v||"").toLowerCase().replace(/[\u064B-\u0652]/g,"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي");
+// Picks the first Egyptian mobile and email out of any pasted text
+function extract(text){
+  const d=text.replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c));
+  return {phone:(d.match(/(?<!\d)(?:(?:\+|00)?20[\s-]*|0)1[0125](?:[\s-]*\d){8}(?!\d)/)||[""])[0],
+    email:(d.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)||[""])[0]};
+}
+const NETS={facebook:["Facebook","facebook.com"],instagram:["Instagram","instagram.com"],tiktok:["TikTok","tiktok.com/@"]};
+// Accepts full links or bare usernames, from the map tags or the website field
+function socials(l){
+  const out={};
+  for(const [k,v] of [...Object.entries(l.soc||{}),["facebook",l.fb],["website",l.website]]){
+    for(let u of String(v||"").split(";")){
+      u=u.trim();if(!u)continue;
+      const net=Object.keys(NETS).find(n=>u.toLowerCase().includes(n+".com"))||(NETS[k]&&!/^https?:|\.com\//i.test(u)?k:"");
+      if(!net||out[net])continue;
+      if(!/^https?:/i.test(u))u="https://"+(u.toLowerCase().includes(net+".com")?u:NETS[net][1]+(net==="tiktok"?"":"/")+encodeURIComponent(u.replace(/^@/,"")));
+      out[net]=u;
+    }
+  }
+  return out;
+}
+function socialRow(l){
+  const links=Object.entries(socials(l)).map(([n,u])=>`<div class="info">${NETS[n][0]}: <a target="_blank" rel="noopener" dir="ltr" href="${esc(u)}">${esc(u.replace(/^https?:\/\/(www\.)?/i,""))}</a></div>`);
+  return links.join("");
+}
+let view=null; // ids from the latest search; null shows the saved list
+function parse(data){
+  let n=0;
+  for(const id in S.leads)if(S.leads[id].preview)delete S.leads[id];
+  view=new Set();
+  for(const e of data.elements||[]){
+    const t=e.tags||{}, name=t["name:ar"]||t.name;
+    if(!name)continue;
+    const id=e.type+e.id, old=S.leads[id]||{};
+    const gym=t.leisure==="fitness_centre"||t.amenity==="gym"||(t.leisure&&/fitness|gym|bodybuilding|crossfit|جيم/i.test((t.sport||"")+" "+t.name+" "+(t["name:ar"]||"")));
+    const type=gym?"fitness_centre":t.amenity||t.shop||t.leisure||t.office||t.craft||t.healthcare||t.tourism||"", kind=kindOf(type,t.shop?"shop":"other");
+    view.add(id);
+    if(old.name){n++;continue}
+    S.leads[id]={preview:true,status:"new",...old,id,name,kind,brand:!!(t.brand||t["brand:wikidata"]),
+      fb:t["contact:facebook"]||t.facebook||(/facebook\.com/i.test(t.website||"")?t.website:""),
+      lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,dist:distance(e.lat??e.center?.lat,e.lon??e.center?.lon),
+      type,
+      phone:[old.added,t["contact:whatsapp"],t["contact:mobile"],t.mobile,t["contact:phone"],t.phone].filter(Boolean).join(";"),
+      email:t.email||t["contact:email"]||old.email||"",
+      added:old.added||"",
+      soc:{facebook:t["contact:facebook"]||t.facebook||"",instagram:t["contact:instagram"]||t.instagram||"",tiktok:t["contact:tiktok"]||t.tiktok||""},
+      website:t.website||t["contact:website"]||t["contact:facebook"]||t["contact:instagram"]||""};
+    n++;
+  }
+  render();
+  $("status").textContent=n+" businesses found.";
+}
+function query(area=$("area").value,radius=+$("radius").value||1500){
+  const [la,lo]=area.split(",");
+  const a=`(around:${Math.min(radius,5000)},${la},${lo})`;
+  return `[out:json][timeout:90];(nwr${a}[name][amenity~"^(restaurant|cafe|fast_food|ice_cream|bar|pub|dentist|clinic|doctors|pharmacy|hospital|veterinary|school|kindergarten|language_school|driving_school|car_wash|car_rental|cinema|events_venue|studio|coworking_space|gym)$"];nwr${a}[name][shop];nwr${a}[name][office];nwr${a}[name][craft];nwr${a}[name][healthcare];nwr${a}[name][tourism~"^(hotel|hostel|guest_house|apartment)$"];nwr${a}[name][leisure~"^(fitness_centre|sports_centre|spa|dance|escape_game|amusement_arcade|bowling_alley)$"];);out center tags 3000;`;
+}
+function setMaps(){
+  const t={other:"businesses",food:"restaurants and cafes",salon:"salons and barbers",clinic:"clinics",gym:"gyms",shop:"shops"}[$("fKind").value]||"businesses";
+  $("gmaps").href=`https://www.google.com/maps/search/${encodeURIComponent(t)}/@${$("area").value},15z`;
+}
+function setRaw(){setMaps();$("raw").href="https://overpass-api.de/api/interpreter?data="+encodeURIComponent(query())}
+$("area").onchange=$("radius").oninput=setRaw;
+$("search").onclick=async()=>{
+  $("search").disabled=true;$("status").textContent="Searching… this can take a minute.";
+  let ok=false, errors=[], secs=0;
+  const tick=setInterval(()=>$("search").textContent=`Searching… ${++secs}s`,1000);
+  $("search").textContent="Searching…";
+  for(const url of ["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter"]){
+    try{
+      const r=await fetch(url,{method:"POST",body:new URLSearchParams({data:query()}),signal:AbortSignal.timeout(70000)});
+      if(!r.ok)throw new Error("server replied "+r.status);
+      parse(await r.json());ok=true;
+      $("reset").onclick();tab="all";render();$("tabs").scrollIntoView();break;
+    }catch(e){errors.push(new URL(url).host+": "+e.message)}
+  }
+  clearInterval(tick);$("search").textContent="Find businesses";
+  if(!ok)alert("Search failed.\n"+errors.join("\n"));
+  if(!ok)$("status").textContent="Search failed. Try again shortly, or use the backup method below.";
+  $("search").disabled=false;
+};
+const TERMS={gym:["gym"],food:["restaurant","cafe"],salon:["beauty salon","barber shop"],clinic:["clinic"],shop:["shop"]};
+const month=()=>today().slice(0,7);
+function gUse(){$("gUse").textContent=`${(S.gcount||{})[month()]||0} requests this month from this browser`}
+try{$("gKey").value=localStorage.getItem("wjh_gkey")||""}catch(e){}
+$("gKey").oninput=()=>{try{localStorage.setItem("wjh_gkey",$("gKey").value.trim())}catch(e){}};
+$("gSearch").onclick=async()=>{
+  const key=$("gKey").value.trim();
+  if(!key){$("status").textContent="Add your Google API key first.";$("gKey").closest("details").open=true;return}
+  const kind=$("gKind").value, radius=Math.min(+$("radius").value||1500,5000);
+  const [la,lo]=$("area").value.split(",").map(Number), dLa=radius/111320, dLo=dLa/Math.cos(la*Math.PI/180);
+  $("gSearch").disabled=true;$("status").textContent="Searching Google Maps…";
+  let n=0;
+  try{
+    for(const term of TERMS[kind]){
+      let token="";
+      for(let page=0;page<3;page++){
+        S.gcount=S.gcount||{};S.gcount[month()]=(S.gcount[month()]||0)+1;gUse();
+        const r=await fetch("https://places.googleapis.com/v1/places:searchText",{method:"POST",
+          headers:{"Content-Type":"application/json","X-Goog-Api-Key":key,
+            "X-Goog-FieldMask":"places.id,places.displayName,places.location,places.nationalPhoneNumber,places.websiteUri,places.businessStatus,nextPageToken"},
+          body:JSON.stringify({textQuery:term,languageCode:"ar",regionCode:"EG",pageSize:20,
+            locationRestriction:{rectangle:{low:{latitude:la-dLa,longitude:lo-dLo},high:{latitude:la+dLa,longitude:lo+dLo}}},
+            ...(token?{pageToken:token}:{})})});
+        const data=await r.json();
+        if(!r.ok)throw new Error(data.error?.message||"error "+r.status);
+        for(const x of data.places||[]){
+          if(x.businessStatus&&x.businessStatus!=="OPERATIONAL")continue;
+          const id="g:"+x.id, old=S.leads[id]||{}, site=x.websiteUri||"";
+          S.leads[id]={status:"new",...old,id,g:true,kind,type:term,name:x.displayName?.text||"?",
+            phone:[old.added,x.nationalPhoneNumber].filter(Boolean).join(";"),email:old.email||"",website:site,
+            fb:/facebook\.com/i.test(site)?site:"",lat:x.location?.latitude,lon:x.location?.longitude,
+            dist:distance(x.location?.latitude,x.location?.longitude)};
+          n++;
+        }
+        token=data.nextPageToken;if(!token)break;
+      }
+    }
+    $("fKind").value=kind;limit=30;
+    $("status").textContent=n+" results from Google Maps.";
+  }catch(e){$("status").textContent="Google search failed: "+e.message}
+  save();gUse();render();$("gSearch").disabled=false;
+};
+$("gps").onclick=()=>{
+  if(!navigator.geolocation){$("status").textContent="Location is not available here.";return}
+  navigator.geolocation.getCurrentPosition(p=>{
+    const o=new Option("My location",p.coords.latitude.toFixed(4)+","+p.coords.longitude.toFixed(4));
+    $("area").add(o);o.selected=true;setRaw();
+  },()=>$("status").textContent="Location was blocked. Pick an area instead.");
+};
+const readJSON=(input,fn)=>input.onchange=async()=>{
+  try{fn(JSON.parse(await input.files[0].text()))}catch(e){$("status").textContent="Could not read that file."}
+  input.value="";
+};
+readJSON($("load"),parse);
+readJSON($("restore"),d=>{if(!d.leads)throw 0;S=d;init();pushNew()});
+$("add").onclick=()=>{
+  const name=$("mName").value.trim();if(!name)return;
+  const id="m"+Date.now();
+  S.leads[id]={id,name,kind:$("mKind").value,type:"added by you",phone:$("mPhone").value,email:$("mEmail").value.trim(),website:"",status:"new"};
+  $("mName").value=$("mPhone").value=$("mEmail").value="";save();render();pushNew();
+};
+const tpl=k=>S.tpls[k]??DEF[k];
+const msg=l=>tpl(l.kind).replaceAll("{name}",()=>l.name).replaceAll("{me}",()=>S.me||"فريق المبيعات");
+// A number or email marked "do not contact" blocks every listing that shares it
+const blocked=l=>Object.values(S.leads).some(x=>x.status==="stop"&&(x.id===l.id||(mobile(l.phone)&&mobile(x.phone||x.added)===mobile(l.phone))||(l.email&&x.email===l.email)));
+const TABS=[["new","To contact"],["contacted","Contacted"],["interested","Interested"],["stop","Do not contact"],["all","All"]];
+const FIELDS=["fArea","q","sort","fKind","fWeb","fReach","fOwner"];
+let tab="new", limit=30, last=null, timer;
+function render(){
+  setMaps();
+  const every=Object.values(S.leads).filter(l=>l.name&&(view?view.has(l.id):!l.preview)), names={};
+  $("back").hidden=!view;
+  every.forEach(l=>names[fold(l.name)]=(names[fold(l.name)]||0)+1);
+  const chain=l=>l.brand||names[fold(l.name)]>=3;
+  every.forEach(l=>{if(l.lat!=null)l.dist=distance(l.lat,l.lon)});
+  const o=$("fOwner").value;
+  const q=fold($("q").value), k=$("fKind").value, w=$("fWeb").value, c=$("fReach").value;
+  const match=every.filter(l=>{
+    const m=mobile(l.phone);
+    return (!$("fArea").value||areaOf(l)===$("fArea").value)&&(!o||(o==="mine"?l.owner===who&&!!who:!l.owner))&&(!q||fold(l.name+" "+l.type).includes(q))&&(!k||l.kind===k)&&(!w||(w==="has"?Object.keys(socials(l)).length>0:web(l)===w))
+      &&(!$("fChain").checked||!chain(l)||l.status!=="new")
+      &&(!c||(c==="mobile"?m:c==="email"?l.email:(l.phone||l.email)));
+  });
+  $("tabs").innerHTML=TABS.map(([v,t])=>`<button class="chip ${v===tab?"on":""}" data-tab="${v}">${t} (${match.filter(l=>v==="all"||l.status===v).length})</button>`).join("");
+  const by={score:(a,b)=>score(b)-score(a),near:(a,b)=>(a.dist??1e9)-(b.dist??1e9),name:(a,b)=>a.name.localeCompare(b.name,"ar")}[$("sort").value];
+  const shown=match.filter(l=>tab==="all"||l.status===tab).sort(by);
+  $("count").textContent=`Sent today: ${S.sent[today()]||0} / ${S.cap}`;
+  $("summary").textContent=`Showing ${Math.min(limit,shown.length)} of ${shown.length} · ${every.length} saved in total`;
+  $("more").hidden=shown.length<=limit;
+  const hidden=c?every.filter(l=>(!k||l.kind===k)&&!(l.phone||l.email)).length:0;
+  if(hidden)$("summary").textContent+=` · ${hidden} with no phone or email (choose "With or without contact")`;
+  $("list").innerHTML=shown.slice(0,limit).map(l=>{
+    const m=mobile(l.phone), no=blocked(l), p=score(l);
+    return `<div class="lead" data-id="${esc(l.id)}">
+      <div class="top"><span class="name" dir="auto">${esc(l.name)}</span><span class="tag ${p>=80?"hot":""}" title="score ${p}">${p>=80?"Strong lead":p>=55?"Good lead":"Weak lead"}</span></div>
+      <div class="mut">${esc((l.type||"").replace(/_/g," "))}${l.dist!=null?" · "+(l.dist<1000?l.dist+" m":(l.dist/1000).toFixed(1)+" km"):""}${chain(l)?" · likely a chain":""}${l.g?' · <span translate="no">Google Maps</span>':""}</div>
+      ${l.owner?`<div class="mut">Claimed by ${esc(l.owner.split("@")[0])}</div>`:""}
+      ${l.contact||l.address||l.notes?`<div class="info mut" dir="auto">${[l.contact,l.address,l.notes].filter(Boolean).map(esc).join("<br>")}</div>`:""}
+      <div class="info mut">${esc(l.phone||"no phone")}${l.email?" · "+esc(l.email):""}</div>
+      <div class="info mut">${{none:"No website listed (check first)",social:"Social page only",site:"Website: "+esc(l.website)}[web(l)]}</div>
+      ${!no&&!m?`<div class="row"><input class="grow" data-a="paste" dir="auto" placeholder="Paste number or About text"></div>`:""}
+      ${socialRow(l)}
+      <details><summary class="mut">Preview message</summary><pre dir="rtl">${esc(msg(l))}</pre></details>
+      <div class="row">
+        ${!no&&m?'<button class="p" data-a="wa">WhatsApp</button>':""}
+        ${!no&&l.email?'<button data-a="mail">Email</button>':""}
+        <select data-a="status" class="grow">${[["new","Not contacted"],["contacted","Contacted"],["interested","Interested"],["stop","Do not contact"]].map(([v,t])=>`<option value="${v}" ${l.status===v?"selected":""}>${t}</option>`).join("")}</select>
+        ${l.preview?'<button data-a="keep">Add to my list</button>':""}
+        <button data-a="edit">Edit</button>
+        <a target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(l.name+" القاهرة")}">Check online</a>
+        <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.name+(l.lat!=null?" "+l.lat+","+l.lon:" القاهرة"))}">Google Maps</a>
+      </div></div>`;
+  }).join("")||`<div class="box mut">${every.length?"No businesses match these filters.":"Nothing here yet. Pick an area and search."}</div>`;
+}
+$("list").onclick=async e=>{
+  const a=e.target.dataset.a;if(!["wa","mail","edit","keep"].includes(a))return;
+  const id=e.target.closest("[data-id]").dataset.id;
+  if(a==="edit")return openEditor(id);
+  if(a==="keep"){if(!await saveLead(id,{},{}))alert("Not added. Check the database connection.");return render()}
+  if((S.sent[today()]||0)>=S.cap){alert("Daily limit reached.");return}
+  const w=a==="wa"?window.open("","_blank"):null; // opened now so the browser does not block it
+  const stop=m=>{w&&w.close();if(m)alert(m);render()};
+  if(db&&!await pull())return stop("Could not check the team database. Nothing was sent.");
+  const l=S.leads[id];
+  if(blocked(l))return stop("This business is marked Do not contact.");
+  if(l.owner&&l.owner!==who&&!confirm(l.owner+" has claimed this business. Message anyway?"))return stop();
+  if(l.status!=="new"&&!confirm("This business was already contacted. Send again?"))return stop();
+  const before={status:l.status,owner:l.owner||""}, after={status:l.status==="new"?"contacted":l.status,owner:who||before.owner};
+  if(!await saveLead(id,after,before))return stop("Someone just changed this business. Check it and try again.");
+  const x=S.leads[id];
+  if(a==="wa"){const u=`https://wa.me/${mobile(x.phone)}?text=${encodeURIComponent(msg(x))}`;if(w){w.opener=null;w.location=u}else location.href=u}
+  else location.href=`mailto:${encodeURIComponent(x.email).replace("%40","@")}?subject=${encodeURIComponent("معاينة مجانية لـ "+x.name)}&body=${encodeURIComponent(msg(x))}`;
+  last={id,before,after,day:today()};
+  S.sent[today()]=(S.sent[today()]||0)+1;save();render();
+  $("toastText").textContent="Marked "+x.name+" as contacted.";$("toast").hidden=false;
+  clearTimeout(timer);timer=setTimeout(()=>$("toast").hidden=true,30000);
+};
+$("undo").onclick=async()=>{
+  $("toast").hidden=true;if(!last)return;
+  const u=last;last=null;
+  if(await saveLead(u.id,u.before,u.after)){S.sent[u.day]--;save();render()}
+};
+$("list").onchange=async e=>{
+  const a=e.target.dataset.a;if(a!=="paste"&&a!=="status")return;
+  const id=e.target.closest("[data-id]").dataset.id, l=S.leads[id];
+  let patch={status:e.target.value};
+  if(a==="paste"){
+    const f=extract(e.target.value);
+    if(!f.phone&&!f.email){alert("No Egyptian mobile number or email found in that text.");return}
+    patch={};
+    if(f.phone){patch.added=f.phone;patch.phone=[f.phone,l.phone].filter(Boolean).join(";")}
+    if(f.email)patch.email=f.email;
+  }
+  const base=Object.fromEntries(Object.keys(patch).map(k=>[k,l[k]]));
+  if(!await saveLead(id,patch,base))alert("Not saved: this was changed by someone else, or the database is unreachable.");
+  render();
+};
+$("tabs").onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;limit=30;render()}};
+FIELDS.forEach(f=>$(f).oninput=()=>{limit=30;render()});
+$("fChain").onchange=()=>{limit=30;render()};
+$("reset").onclick=()=>{$("q").value=$("fKind").value=$("fWeb").value=$("fOwner").value=$("fArea").value="";$("sort").value="score";$("fReach").value="";$("fChain").checked=false;limit=30;render()};
+$("back").onclick=()=>{view=null;limit=30;render()};
+$("more").onclick=()=>{limit+=30;render()};
+$("tpl").oninput=()=>{S.tpls[$("tplKind").value]=$("tpl").value;save();render()};
+$("tplKind").onchange=()=>$("tpl").value=tpl($("tplKind").value);
+$("tplReset").onclick=()=>{delete S.tpls[$("tplKind").value];$("tplKind").onchange();save();render()};
+$("me").oninput=()=>{S.me=$("me").value;save()};
+$("cap").oninput=()=>{S.cap=+$("cap").value||0;save();render()};
+$("backup").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([stored()],{type:"application/json"}));
+  a.download="wajeha-leads.json";a.click();
+};
+function init(){S.tpls=S.tpls||{};delete S.tpl;
+  Object.values(S.leads).forEach(l=>{if(!KINDS[l.kind])l.kind=kindOf(l.type,l.kind)});
+  $("tplKind").onchange();$("me").value=S.me;$("cap").value=S.cap;setRaw();gUse();save();render()}
+
+// ---- Editing ----
+const EDIT=[["name","Business name"],["kind","Type"],["contact","Contact person"],["phone","Phone (separate several with ;)"],["email","Email"],["website","Website"],["instagram","Instagram"],["facebook","Facebook"],["address","Address"],["owner","Claimed by"],["notes","Notes"]];
+let editing=null;
+function openEditor(id){
+  const l=S.leads[id], val=k=>k==="instagram"?l.soc?.instagram||"":k==="facebook"?l.soc?.facebook||l.fb||"":l[k]||"";
+  editing={id,was:Object.fromEntries(EDIT.map(([k])=>[k,val(k)])),soc:{...l.soc},fb:l.fb};
+  $("fields").innerHTML=EDIT.map(([k,t])=>`<label>${t}${k==="kind"?`<select id="e_${k}">${Object.entries(KINDS).map(([v,n])=>`<option value="${v}">${n}</option>`).join("")}</select>`:k==="notes"?`<textarea id="e_${k}" dir="auto"></textarea>`:`<input id="e_${k}" dir="auto">`}</label>`).join("");
+  EDIT.forEach(([k])=>$("e_"+k).value=editing.was[k]);
+  $("editor").showModal();
+}
+$("eCancel").onclick=()=>$("editor").close();
+$("eSave").onclick=async()=>{
+  const {id,was}=editing, l=S.leads[id], patch={}, base={};
+  for(const [k] of EDIT){
+    const v=$("e_"+k).value.trim();if(v===was[k])continue;
+    if(k==="name"&&!v)return alert("The name cannot be empty.");
+    if(k==="instagram"||k==="facebook"){patch.soc={...(patch.soc||editing.soc),[k]:v};base.soc=editing.soc;if(k==="facebook"){patch.fb=v;base.fb=editing.fb}}
+    else{patch[k]=v;base[k]=was[k];if(k==="phone"){patch.added="";base.added=l.added}}
+  }
+  if(!await saveLead(id,patch,base))return alert("Not saved: a partner changed the same field, or the database is unreachable. Press Cancel and reopen to see the latest.");
+  $("editor").close();render();
+};
+
+// ---- Team database ----
+let db=null, who="", since="", tplV=0;
+const same=(a,b)=>JSON.stringify(a??"")===JSON.stringify(b??"");
+const note=t=>$("sync").textContent=t;
+async function saveLead(id,patch,base){
+  delete S.leads[id].preview; // acting on a search result adds it to the list
+  if(!db){Object.assign(S.leads[id],patch);save();return true}
+  for(let i=0;i<3;i++){
+    const {data:row,error}=await db.from("leads").select("data,version").eq("id",id).maybeSingle();
+    if(error)return false;
+    if(!row){const r=await db.from("leads").insert({id,data:{...S.leads[id],...patch}});if(r.error)continue;Object.assign(S.leads[id],patch);save();return true}
+    // Refuse only if a partner changed one of the same fields
+    if(Object.keys(patch).some(k=>!same(row.data[k],base[k])&&!same(row.data[k],patch[k]))){S.leads[id]=row.data;save();render();return false}
+    const data={...row.data,...patch};
+    const r=await db.from("leads").update({data}).eq("id",id).eq("version",row.version).select("id");
+    if(r.error)return false;
+    if(r.data.length){S.leads[id]=data;save();return true}
+  }
+  return false;
+}
+async function pushNew(){
+  if(!db)return;
+  const rows=Object.values(S.leads).filter(l=>l.name&&!l.g&&!l.preview).map(l=>({id:l.id,data:l}));
+  for(let i=0;i<rows.length;i+=500){
+    const {error}=await db.from("leads").upsert(rows.slice(i,i+500),{onConflict:"id",ignoreDuplicates:true});
+    if(error)return note("Upload failed: "+error.message);
+  }
+  await pull();
+}
+async function pull(){
+  if(!db)return false;
+  const got=[];
+  for(let from=0;;from+=1000){
+    let q=db.from("leads").select("id,data,updated_at").order("updated_at").order("id").range(from,from+999);
+    if(since)q=q.gt("updated_at",new Date(Date.parse(since)-60000).toISOString());
+    const {data,error}=await q;
+    if(error){note("Offline or no access: "+error.message);return false}
+    got.push(...data);if(data.length<1000)break;
+  }
+  let changed=false;
+  for(const r of got){if(!same(S.leads[r.id],r.data)){S.leads[r.id]=r.data;changed=true}if(r.updated_at>since)since=r.updated_at}
+  const t=(await db.from("settings").select("data,version").eq("id","main").maybeSingle()).data;
+  if(t&&t.version!==tplV&&document.activeElement!==$("tpl")){tplV=t.version;S.tpls=t.data;$("tplKind").onchange();changed=true}
+  note("Connected as "+who+". Updated "+new Date().toLocaleTimeString()+".");
+  if(changed){save();if(!$("list").contains(document.activeElement))render()}
+  return true;
+}
+async function saveTpls(){
+  if(!db)return;
+  const q=tplV?db.from("settings").update({data:S.tpls}).eq("id","main").eq("version",tplV):db.from("settings").insert({id:"main",data:S.tpls});
+  const {data,error}=await q.select("version");
+  if(error||!data.length){alert("Message not shared: a partner changed the messages first. Theirs will load now; copy your text if you need it.");tplV=0;$("tpl").blur();return pull()}
+  tplV=data[0].version;
+}
+$("tpl").onchange=saveTpls;
+$("tplReset").addEventListener("click",saveTpls);
+async function connect(){
+  const url=$("dbUrl").value.trim(), key=$("dbKey").value.trim();
+  if(!url||!key)return;
+  try{
+    localStorage.setItem("wjh_db",JSON.stringify({url,key}));
+    db=supabase.createClient(url,key,{auth:{persistSession:false}});since="";tplV=0;
+    who=S.me.trim();
+    while(!who){who=(prompt("Your name, so partners can see what you claimed:")||"").trim()}
+    S.me=$("me").value=who;save();
+    if(!await pull()){db=null;return}
+    if(!localStorage.getItem("wjh_up")&&Object.values(S.leads).some(l=>l.name&&!l.g)){
+      if(confirm("Add the businesses saved in this browser to the team database? Ones already there are not overwritten."))await pushNew();
+      localStorage.setItem("wjh_up","1");
+    }
+    render();
+  }catch(e){db=null;note("Could not connect. Check the URL, key and internet.")}
+}
+$("login").onclick=connect;
+$("me").onchange=()=>{if(db&&S.me.trim()){who=S.me.trim();pull();render()}};
+try{const c=JSON.parse(localStorage.getItem("wjh_db")||"{}");$("dbUrl").value=DB_URL||c.url||"";$("dbKey").value=DB_KEY||c.key||""}catch(e){}
+if(DB_URL&&DB_KEY)$("dbUrl").hidden=$("dbKey").hidden=true;
+setInterval(pull,15000);
+// ---- One-time load of every area, and the location filter ----
+const AREAS=[...$("area").options].map(o=>[o.text,...o.value.split(",").map(Number),o.value]);
+AREAS.forEach(a=>$("fArea").add(new Option(a[0],a[0])));
+$("fArea").add(new Option("Elsewhere","other"));
+function areaOf(l){
+  if(l.lat==null)return "other";
+  let best="other",min=5000;
+  for(const [name,la,lo] of AREAS){const m=Math.hypot(l.lat-la,(l.lon-lo)*Math.cos(la*Math.PI/180))*111320;if(m<min){min=m;best=name}}
+  return best;
+}
+async function loadAll(){
+  if($("dbUrl").value&&!db)return; // wait until the team database is reachable
+  let done=[];
+  if(db){const r=await db.from("settings").select("data").eq("id","areas").maybeSingle();if(r.error)return;done=r.data?.data||[]}
+  else try{done=JSON.parse(localStorage.getItem("wjh_areas")||"[]")}catch(e){}
+  const todo=AREAS.filter(a=>!done.includes(a[0]));
+  if(!todo.length)return;
+  $("search").disabled=true;
+  let failed=0;
+  for(const [i,[name,,,value]] of todo.entries()){
+    $("status").textContent=`Loading ${name} (${i+1} of ${todo.length}). Keep this page open.`;
+    try{
+      const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:new URLSearchParams({data:query(value,4000)}),signal:AbortSignal.timeout(120000)});
+      if(!r.ok)throw 0;
+      parse(await r.json());
+      for(const id in S.leads)delete S.leads[id].preview;
+      view=null;save();await pushNew();render();
+      done.push(name);
+      if(db){const w=await db.from("settings").upsert({id:"areas",data:done});if(w.error)throw 0}
+      else localStorage.setItem("wjh_areas",JSON.stringify(done));
+    }catch(e){failed++}
+    await new Promise(ok=>setTimeout(ok,5000)); // the free map server limits rapid requests
+  }
+  $("search").disabled=false;
+  $("status").textContent=failed?failed+" areas did not load. Reload the page later to retry them.":"All areas loaded.";
+}
+init();
+connect().then(loadAll);
+</script>
+</body>
+</html>
